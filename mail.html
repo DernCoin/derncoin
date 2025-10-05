@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>greased — mail</title>
+<meta name="color-scheme" content="light">
+<style>
+  :root{
+    --paper:#fbf8f4; --chrome:#efe5e1; --chrome-2:#e4d9d4; --border:#d5cac5;
+    --ink:#2e2a28; --ink-soft:#6b625d;
+    --accent:#e8d1c2; --accent-2:#d7e6d6;
+    --shadow:0 8px 22px rgba(60,30,20,.10), 0 2px 6px rgba(60,30,20,.06);
+  }
+  html,body{height:100%;margin:0}
+  body{background:linear-gradient(to bottom,#f6efeb,#f2e7e2);color:var(--ink);font-family:ui-monospace,Menlo,Consolas,monospace;}
+
+  .app{display:flex;flex-direction:column;height:100%}
+
+  header{
+    flex:0 0 auto;display:flex;align-items:center;gap:10px;justify-content:space-between;
+    padding:10px 12px;border-bottom:1px solid var(--border);
+    background:linear-gradient(to bottom,var(--chrome),var(--chrome-2));
+  }
+  .brand{display:flex;align-items:center;gap:10px}
+  .logo{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#fff,#f1d7d9 60%,#d8cbbf);box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
+  .wordmark{font-weight:600;letter-spacing:1px;color:#4a423e}
+  .controls{display:flex;align-items:center;gap:8px}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--border);border-radius:999px;background:#fff;font-size:12px;color:#5d5550}
+  .dot{width:8px;height:8px;border-radius:50%}
+  .on{background:#66b48f} .off{background:#caa}
+  .btn{border:1px solid var(--border);background:linear-gradient(to bottom,#fff,#f6f0ec);padding:6px 10px;border-radius:8px;font:12px ui-monospace,monospace;color:#5a534f;cursor:pointer}
+
+  /* 3-column layout: folders | list | reader */
+  .main{flex:1 1 auto;min-height:0;display:grid;grid-template-columns: 180px 280px 1fr;gap:10px;padding:10px}
+  .col{background:var(--paper);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);min-height:0;display:flex;flex-direction:column}
+  .col header{border-bottom:1px solid var(--border)}
+
+  /* Folders */
+  .folders{flex:1 1 auto;min-height:0;overflow:auto}
+  .frow{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:8px 10px;border-bottom:1px solid #e9ddd7;cursor:pointer}
+  .frow:hover{background:#f6eeea}
+  .frow[aria-current="true"]{background:#efe6e1}
+  .fname{font-size:13px;color:#3f3a36}
+  .fcount{font-size:11px;color:#877d78}
+
+  /* List */
+  .list{flex:1 1 auto;min-height:0;overflow:auto}
+  .row{display:flex;gap:8px;padding:10px;border-bottom:1px solid #e9ddd7;cursor:pointer}
+  .row:hover{background:#f6eeea}
+  .row.unread .subj{font-weight:600}
+  .from{font-size:12px;color:#6a625f}
+  .subj{color:#3f3a36}
+  .snip{font-size:12px;color:#4c4541;opacity:.9}
+  .when{margin-left:auto;font-size:11px;color:#877d78}
+
+  /* Reader */
+  .reader{flex:1 1 auto;min-height:0;overflow:auto;padding:12px}
+  .msg-head{border-bottom:1px dashed var(--border);padding-bottom:8px;margin-bottom:10px}
+  .msg-from{font-size:12px;color:#6a625f}
+  .msg-subj{font-weight:600;margin-top:4px;color:#3f3a36}
+  .msg-body{font-size:13px;line-height:1.55;color:#3f3a36;white-space:pre-wrap}
+
+  .att{margin-top:10px;border-top:1px dashed var(--border);padding-top:8px}
+  .att h4{margin:0 0 6px 0;font-size:12px;color:#5a524d}
+  .att-list{display:flex;flex-wrap:wrap;gap:8px}
+  .att-chip{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:10px;padding:6px 8px;background:#fff}
+  .att-chip .meta{font-size:12px;color:#5a524d}
+  .att-chip .btn{padding:4px 8px}
+
+  /* Login overlay */
+  .overlay{position:fixed;inset:0;background:linear-gradient(0deg,#ffffffcc,#fff9f0cc);display:none;align-items:center;justify-content:center;z-index:5}
+  .overlay.show{display:flex}
+  .panel{width:min(380px,90vw);background:#fff;border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);}
+  .panel header{padding:10px 12px;background:linear-gradient(to bottom,var(--chrome),var(--chrome-2));border-bottom:1px solid var(--border)}
+  .panel main{padding:12px}
+  .field{display:grid;grid-template-columns:80px 1fr;align-items:center;gap:8px;margin:8px 0}
+  .field input{border:1px solid var(--border);border-radius:8px;background:#fff;padding:8px 10px;font:12px ui-monospace,monospace;color:var(--ink)}
+  .err{margin-top:6px;color:#7a3b3b;font-size:12px}
+  .fine{font-size:12px;color:#6a625f}
+
+  .muted{color:#6a625f;font-size:12px}
+  .empty{opacity:.7;padding:20px;text-align:center}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <div class="brand">
+      <div class="logo"></div>
+      <div class="wordmark">greased mail</div>
+    </div>
+    <div class="controls">
+      <span class="pill"><span id="netDot" class="dot off"></span><span id="netLabel">offline</span></span>
+      <button id="logoutBtn" class="btn" disabled>log out</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <!-- Folders -->
+    <section class="col">
+      <header style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px">
+        <span class="muted">folders</span>
+      </header>
+      <div id="folders" class="folders" role="tablist" aria-label="mail folders"></div>
+    </section>
+
+    <!-- Message list -->
+    <section class="col">
+      <header style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px">
+        <span class="muted" id="listTitle">inbox</span>
+      </header>
+      <div id="list" class="list"></div>
+    </section>
+
+    <!-- Reader -->
+    <section class="col">
+      <div id="reader" class="reader">
+        <div class="empty muted">select a message to read.</div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Login overlay -->
+  <div id="loginOverlay" class="overlay" aria-modal="true" role="dialog" aria-labelledby="loginTitle">
+    <div class="panel">
+      <header><strong id="loginTitle">sign in to greased mail</strong></header>
+      <main>
+        <div class="field">
+          <label for="u" class="muted">username</label>
+          <input id="u" type="text" autocomplete="username" placeholder="username">
+        </div>
+        <div class="field">
+          <label for="p" class="muted">password</label>
+          <input id="p" type="password" autocomplete="current-password" placeholder="password">
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin:8px 0">
+          <label class="muted"><input id="remember" type="checkbox"> remember me</label>
+          <span class="fine" style="margin-left:auto">This is a faux account for the OS.</span>
+        </div>
+        <div id="err" class="err" role="alert" style="display:none">invalid credentials.</div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+          <button id="loginBtn" class="btn">sign in</button>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  /* ---------- Faux account (hard-coded) ---------- */
+  const USER = "archive";
+  const PASS = "os2002";
+
+  const SESSION_KEY = "greased_mail_authed_v1";
+  const REMEMBER_KEY = "greased_mail_remember_v1";
+
+  const state = {
+    authed: false,
+    online: false,
+    folder: 'inbox',
+    msgs: {
+      inbox: [],
+      sent: [],
+      junk: []
+    },
+    openId: null
+  };
+
+  const els = {
+    folders: document.getElementById('folders'),
+    list: document.getElementById('list'),
+    listTitle: document.getElementById('listTitle'),
+    reader: document.getElementById('reader'),
+    overlay: document.getElementById('loginOverlay'),
+    logout: document.getElementById('logoutBtn'),
+    u: document.getElementById('u'),
+    p: document.getElementById('p'),
+    remember: document.getElementById('remember'),
+    err: document.getElementById('err'),
+    loginBtn: document.getElementById('loginBtn'),
+    netDot: document.getElementById('netDot'),
+    netLabel: document.getElementById('netLabel'),
+  };
+
+  /* ---------- Sample mailbox (local only) ---------- */
+  const MAIL = {
+    inbox: [
+      { id:'m1', from:'System', addr:'no-reply@archive.os', when:'09:12', subj:'Welcome to greased mail', body:`Hello.
+
+This is your faux inbox inside archive.OS. Messages are local only.
+
+— system`, unread: true,
+        atts:[ {name:'readme.txt', kind:'text', size:'2 KB', body:'archive.OS mail — local demo.\\nAttachments can be saved to desktop.'} ]
+      },
+      { id:'m2', from:'Chimeguard', addr:'updates@chimeguard.example', when:'Yesterday', subj:'Signature update v0.9.7', body:`CHIMEGUARD 2002 — Definition v0.9.7
+No action required.`, unread: false,
+        atts:[ {name:'release-notes.txt', kind:'text', size:'3 KB', body:'- heuristic tune\\n- faster scan pass\\n- fewer ghost positives'} ]
+      },
+      { id:'m3', from:'Field Log', addr:'cam@archive.os', when:'Mon', subj:'scan: daisy fragment', body:`attached: scan_01 preview.`, unread: true,
+        atts:[ {name:'scan_daisy.png', kind:'image', size:'28 KB', url:'https://greased.neocities.org/Images/nose3.png'} ]
+      },
+    ],
+    sent: [
+      { id:'s1', from:'You', addr:'archive@archive.os', when:'Sun', subj:'re: orb club dues', body:`Sending 3 coins.`, unread:false, atts:[] },
+      { id:'s2', from:'You', addr:'archive@archive.os', when:'Last week', subj:'scan notes', body:`Attaching a note.`, unread:false,
+        atts:[ {name:'notes.txt', kind:'text', size:'1 KB', body:'todo: scan folder; label fragments'} ]
+      },
+    ],
+    junk: [
+      { id:'j1', from:'YardSalez Auctions', addr:'no-reply@yardsalez.biz', when:'2:47', subj:'YOU WON: Mystery Cables (bag)', body:`Click to claim… (this never works).`, unread:true, atts:[] },
+      { id:'j2', from:'Cursor Sparkles (FREE)', addr:'ads@cursor.fun', when:'Fri', subj:'add SPARKLES to your CURSOR!!!', body:`Adware (fake).`, unread:true, atts:[] },
+    ]
+  };
+
+  /* ---------- Session + auth ---------- */
+  function saveSession(persist){ sessionStorage.setItem(SESSION_KEY,'1'); if (persist) localStorage.setItem(REMEMBER_KEY,'1'); else localStorage.removeItem(REMEMBER_KEY); }
+  function clearSession(){ sessionStorage.removeItem(SESSION_KEY); localStorage.removeItem(REMEMBER_KEY); }
+  function checkSession(){ const remembered = !!localStorage.getItem(REMEMBER_KEY); const active = !!sessionStorage.getItem(SESSION_KEY) || remembered; state.authed = active; return active; }
+  function setAuthed(v){ state.authed = !!v; els.logout.disabled = !v; document.querySelector('.main').style.filter = v ? 'none' : 'blur(2px)'; setOverlay(!v); if (v){ hydrateMailbox(); renderFolders(); selectFolder(state.folder || 'inbox'); } else { els.reader.innerHTML = '<div class="empty muted">sign in to see messages.</div>'; } }
+  function setOverlay(v){ els.overlay.classList.toggle('show', !!v); if (v){ els.u.focus(); } else { els.err.style.display='none'; } }
+
+  els.loginBtn.addEventListener('click', doLogin);
+  els.p.addEventListener('keydown', (e)=>{ if (e.key==='Enter') doLogin(); });
+  els.u.addEventListener('keydown', (e)=>{ if (e.key==='Enter') doLogin(); });
+
+  function doLogin(){
+    const u = (els.u.value||'').trim();
+    const p = els.p.value||'';
+    if (u===USER && p===PASS){
+      saveSession(els.remember.checked);
+      setAuthed(true);
+    } else {
+      els.err.textContent='invalid credentials.';
+      els.err.style.display='block';
+    }
+  }
+
+  els.logout.addEventListener('click', ()=>{
+    clearSession();
+    setAuthed(false);
+    els.u.value=''; els.p.value=''; els.remember.checked=false;
+  });
+
+  /* ---------- Folders + list + reader ---------- */
+  function hydrateMailbox(){
+    // fresh clones so read/unread resets only on session
+    state.msgs.inbox = MAIL.inbox.map(x=>({...x}));
+    state.msgs.sent  = MAIL.sent.map(x=>({...x}));
+    state.msgs.junk  = MAIL.junk.map(x=>({...x}));
+  }
+
+  function folderCounts(){
+    const f = state.msgs;
+    return {
+      inbox: { total:f.inbox.length, unread:f.inbox.filter(m=>m.unread).length },
+      sent:  { total:f.sent.length,  unread:f.sent .filter(m=>m.unread).length },
+      junk:  { total:f.junk.length,  unread:f.junk .filter(m=>m.unread).length },
+    };
+  }
+
+  function renderFolders(){
+    const counts = folderCounts();
+    const items = [
+      { id:'inbox', label:'Inbox', count:counts.inbox.total, unread:counts.inbox.unread },
+      { id:'sent',  label:'Sent',  count:counts.sent.total,  unread:counts.sent.unread },
+      { id:'junk',  label:'Junk',  count:counts.junk.total,  unread:counts.junk.unread },
+    ];
+    els.folders.innerHTML = items.map(it => `
+      <div class="frow" data-folder="${it.id}" aria-current="${state.folder===it.id ? 'true':'false'}">
+        <span class="fname">${it.label}</span>
+        <span class="fcount">${it.unread ? it.unread + ' new • ' : ''}${it.count}</span>
+      </div>
+    `).join('');
+    els.folders.querySelectorAll('.frow').forEach(r=>{
+      r.addEventListener('click', ()=> selectFolder(r.getAttribute('data-folder')));
+    });
+  }
+
+  function selectFolder(f){
+    state.folder = f;
+    els.listTitle.textContent = f;
+    renderFolders();
+    renderList();
+    els.reader.innerHTML = '<div class="empty muted">select a message to read.</div>';
+  }
+
+  function renderList(){
+    const arr = state.msgs[state.folder] || [];
+    els.list.innerHTML = arr.length ? arr.map(m => `
+      <div class="row ${m.unread ? 'unread':''}" data-id="${m.id}" tabindex="0" role="button" aria-label="open message ${escape(m.subj)}">
+        <div>
+          <div class="from">${escape(m.from)} <span class="muted">&lt;${escape(m.addr)}&gt;</span></div>
+          <div class="subj">${escape(m.subj)}</div>
+          <div class="snip">${escape(m.body.slice(0,80))}…</div>
+        </div>
+        <div class="when">${escape(m.when)}</div>
+      </div>
+    `).join('') : '<div class="empty muted">no messages.</div>';
+    els.list.querySelectorAll('.row').forEach(r=>{
+      r.addEventListener('click', ()=> openMsg(r.getAttribute('data-id')));
+      r.addEventListener('keydown', (e)=>{ if (e.key==='Enter' || e.key===' ') openMsg(r.getAttribute('data-id')); });
+    });
+  }
+
+  function openMsg(id){
+    const arr = state.msgs[state.folder] || [];
+    const m = arr.find(x=>x.id===id);
+    if (!m) return;
+    m.unread = false;
+    renderList();
+    renderFolders();
+
+    const atts = m.atts && m.atts.length ? `
+      <div class="att">
+        <h4>attachments</h4>
+        <div class="att-list">
+          ${m.atts.map((a,i)=>`
+            <div class="att-chip" data-idx="${i}">
+              <div class="meta">${escape(a.name)} <span class="muted">(${escape(a.size||'')})</span></div>
+              <button class="btn" data-act="save">download</button>
+            </div>
+          `).join('')}
+        </div>
+      </div>` : '';
+
+    els.reader.innerHTML = `
+      <div class="msg-head">
+        <div class="msg-from">${escape(m.from)} <span class="muted">&lt;${escape(m.addr)}&gt;</span></div>
+        <div class="msg-subj">${escape(m.subj)}</div>
+      </div>
+      <div class="msg-body">${escape(m.body)}</div>
+      ${atts}
+    `;
+
+    if (m.atts && m.atts.length){
+      els.reader.querySelectorAll('[data-act="save"]').forEach(btn=>{
+        btn.addEventListener('click', ()=>{
+          const i = parseInt(btn.parentElement.getAttribute('data-idx'),10);
+          const a = m.atts[i];
+          saveAttachment(a);
+        });
+      });
+    }
+  }
+
+  /* ---------- Attachments -> Archive OS ---------- */
+  function saveAttachment(att){
+    const file = {
+      title: att.name,
+      kind: att.kind, // 'image' | 'text'
+      size: att.size || '',
+    };
+    if (att.kind === 'image'){ file.url = att.url; }
+    else if (att.kind === 'text'){ file.body = att.body || ''; }
+    try{
+      parent.postMessage({ type:'os.file.download.request', file }, '*');
+    }catch{}
+  }
+
+  /* ---------- Online pill + network events ---------- */
+  function setNet(v){ state.online = !!v; els.netDot.className = 'dot ' + (v ? 'on' : 'off'); els.netLabel.textContent = v ? 'online' : 'offline'; }
+  window.addEventListener('message', (e)=>{ const d = e.data || {}; if (d.type === 'archivenet'){ setNet(!!d.online); } });
+
+  /* ---------- Utils ---------- */
+  function escape(s){ return String(s).replace(/[&<>"]/g, m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[m])); }
+
+  /* ---------- Boot ---------- */
+  setNet(false);
+  if (checkSession()){ setAuthed(true); } else { setAuthed(false); }
+})();
+</script>
+</body>
+</html>
